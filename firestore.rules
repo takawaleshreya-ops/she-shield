@@ -1,0 +1,108 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users
+    // Document ID: {userId}
+    // Fields:
+    //   - uid: string (required)
+    //   - name: string (required)
+    //   - phone: string (required)
+    //   - email: string (optional)
+    //   - photoURL: string (optional)
+    //   - role: string (user/admin)
+    //   - emergencyContacts: list (name, phone)
+    //   - createdAt: string (ISO 8601)
+    //
+    // Collection: alerts
+    // Document ID: {alertId}
+    // Fields:
+    //   - uid: string (required)
+    //   - userName: string (required)
+    //   - location: map (latitude, longitude)
+    //   - status: string (active/resolved)
+    //   - mediaURL: string (optional)
+    //   - timestamp: string (ISO 8601)
+    //
+    // Collection: incidents
+    // Document ID: {incidentId}
+    // Fields:
+    //   - uid: string (required)
+    //   - description: string (required)
+    //   - location: map (latitude, longitude)
+    //   - imageURL: string (optional)
+    //   - timestamp: string (ISO 8601)
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() && 
+        (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' ||
+         (request.auth.token.email == "takawaleshreya@gmail.com" && request.auth.token.email_verified == true));
+    }
+
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'name', 'phone']) &&
+             data.uid is string && data.uid.size() > 0 &&
+             data.name is string && data.name.size() > 0 && data.name.size() < 100 &&
+             data.phone is string && data.phone.size() >= 10 && data.phone.size() <= 15;
+    }
+
+    function isValidAlert(data) {
+      return data.keys().hasAll(['uid', 'location', 'status', 'timestamp']) &&
+             data.uid is string &&
+             data.location is map &&
+             data.location.latitude is number &&
+             data.location.longitude is number &&
+             data.status in ['active', 'resolved'] &&
+             data.timestamp is string;
+    }
+
+    function isValidIncident(data) {
+      return data.keys().hasAll(['uid', 'description', 'location', 'timestamp']) &&
+             data.uid is string &&
+             data.description is string && data.description.size() > 0 && data.description.size() < 1000 &&
+             data.location is map &&
+             data.location.latitude is number &&
+             data.location.longitude is number &&
+             data.timestamp is string;
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    match /users/{userId} {
+      allow read: if isAuthenticated() && (isOwner(userId) || isAdmin());
+      allow create: if isAuthenticated() && isOwner(userId) && isValidUser(request.resource.data);
+      allow update: if isAuthenticated() && isOwner(userId) && isValidUser(request.resource.data) && 
+                    request.resource.data.uid == resource.data.uid;
+    }
+
+    match /alerts/{alertId} {
+      allow read: if isAuthenticated() && (request.auth.uid == resource.data.uid || isAdmin());
+      allow create: if isAuthenticated() && request.auth.uid == request.resource.data.uid && isValidAlert(request.resource.data);
+      allow update: if isAuthenticated() && (request.auth.uid == resource.data.uid || isAdmin()) && isValidAlert(request.resource.data);
+    }
+
+    match /incidents/{incidentId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && request.auth.uid == request.resource.data.uid && isValidIncident(request.resource.data);
+      allow update: if isAuthenticated() && (request.auth.uid == resource.data.uid || isAdmin()) && isValidIncident(request.resource.data);
+    }
+  }
+}

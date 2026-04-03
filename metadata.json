@@ -1,0 +1,9 @@
+{
+  "name": "SheShield",
+  "description": "A comprehensive Women's Safety SOS application with real-time tracking, emergency alerts, and community safety features.",
+  "requestFramePermissions": [
+    "camera",
+    "microphone",
+    "geolocation"
+  ]
+}
